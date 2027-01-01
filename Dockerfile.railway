@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1.7
+# Railway-compatible source build of D1-2004/paperclip.
+# Upstream Dockerfile uses BuildKit features Railway rejects.
+FROM node:24.24.0-bookworm-slim AS build
+WORKDIR /app
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates git curl python3 build-essential pkg-config \
+  && rm -rf /var/lib/apt/lists/* \
+  && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+ENV PATH="/root/.cargo/bin:${PATH}"
+RUN corepack enable && corepack prepare pnpm@9.15.4 --activate
+COPY . .
+RUN pnpm install --frozen-lockfile \
+  && pnpm build \
+  && pnpm --filter @paperclipai/server build:runtime \
+  && test -f server/dist-runtime/index.mjs
+
+FROM node:24.24.0-bookworm-slim AS production
+WORKDIR /app
+ENV NODE_ENV=production \
+  HOST=0.0.0.0 \
+  PORT=3100 \
+  SERVE_UI=true \
+  PAPERCLIP_HOME=/paperclip
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates tini git \
+  && rm -rf /var/lib/apt/lists/*
+COPY --from=build /app /app
+COPY scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+EXPOSE 3100
+ENTRYPOINT ["/usr/bin/tini", "-s", "--", "docker-entrypoint.sh"]
+CMD ["node", "server/dist-runtime/index.mjs"]
