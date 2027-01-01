@@ -23,7 +23,7 @@ ENV NODE_ENV=production \
   SERVE_UI=true \
   PAPERCLIP_HOME=/paperclip
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates tini git \
+  && apt-get install -y --no-install-recommends ca-certificates tini git gosu \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app /app
 COPY scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
